@@ -1,0 +1,60 @@
+name: Build compact TCP6-to-TCP4 relay for Padavan MT7620
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-tcp6to4-relay.yml"
+      - "src/tcp6to4-relay.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MIPS little-endian cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-mipsel-linux-gnu binutils-mipsel-linux-gnu file
+
+      - name: Compile static MIPS 24KEc relay
+        run: |
+          set -eux
+          mkdir -p dist
+          mipsel-linux-gnu-gcc src/tcp6to4-relay.c \
+            -o dist/tcp6to4-relay-mipsel \
+            -Os -flto -ffunction-sections -fdata-sections -fno-ident \
+            -march=24kec -mabi=32 -EL \
+            -static -Wl,--gc-sections \
+            -Wall -Wextra
+          mipsel-linux-gnu-strip --strip-unneeded dist/tcp6to4-relay-mipsel
+
+          file dist/tcp6to4-relay-mipsel
+          mipsel-linux-gnu-readelf -h dist/tcp6to4-relay-mipsel
+          if mipsel-linux-gnu-readelf -l dist/tcp6to4-relay-mipsel | grep -q INTERP; then
+            echo "ERROR: binary is dynamically linked"
+            exit 1
+          fi
+
+          gzip -9 -n -c dist/tcp6to4-relay-mipsel > dist/tcp6to4-relay-mipsel.gz
+          cd dist
+          sha256sum tcp6to4-relay-mipsel tcp6to4-relay-mipsel.gz > SHA256SUMS
+          echo "===== Artifact sizes ====="
+          ls -lh tcp6to4-relay-mipsel tcp6to4-relay-mipsel.gz
+          wc -c tcp6to4-relay-mipsel tcp6to4-relay-mipsel.gz
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: padavan-mt7620-tcp6to4-relay
+          path: |
+            dist/tcp6to4-relay-mipsel
+            dist/tcp6to4-relay-mipsel.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
