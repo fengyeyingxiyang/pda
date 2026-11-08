@@ -1,0 +1,63 @@
+name: Build Padavan socat (MT7620)
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-socat.yml"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MIPSEL cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-mipsel-linux-gnu libc6-dev-mipsel-cross wget tar
+
+      - name: Download socat source
+        run: |
+          set -eux
+          SOCAT_VERSION=1.8.0.3
+          wget -O socat.tar.gz "https://www.dest-unreach.org/socat/download/socat-${SOCAT_VERSION}.tar.gz"
+          tar -xzf socat.tar.gz
+
+      - name: Build static MIPS little-endian binary
+        run: |
+          set -eux
+          cd socat-1.8.0.3
+          export CC="mipsel-linux-gnu-gcc"
+          export CFLAGS="-Os -march=24kec -mabi=32 -EL"
+          export LDFLAGS="-static"
+          ./configure --host=mipsel-linux-gnu --disable-openssl --disable-readline --disable-libwrap
+          make -j2
+          file socat
+          mipsel-linux-gnu-readelf -h socat
+          if mipsel-linux-gnu-readelf -l socat | grep -q INTERP; then
+            echo "ERROR: binary is dynamically linked"
+            exit 1
+          fi
+          mkdir -p ../dist
+          cp socat ../dist/socat-mipsel
+          chmod 755 ../dist/socat-mipsel
+          cd ../dist
+          sha256sum socat-mipsel > SHA256SUMS
+          tar -czf padavan-mt7620-socat-mipsel.tar.gz socat-mipsel SHA256SUMS
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: padavan-mt7620-socat-mipsel
+          path: |
+            dist/socat-mipsel
+            dist/SHA256SUMS
+            dist/padavan-mt7620-socat-mipsel.tar.gz
+          if-no-files-found: error
+          retention-days: 30
