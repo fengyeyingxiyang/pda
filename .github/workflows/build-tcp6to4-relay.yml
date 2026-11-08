@@ -30,7 +30,7 @@ jobs:
             -o dist/tcp6to4-relay-mipsel \
             -Os -flto -ffunction-sections -fdata-sections -fno-ident \
             -march=24kec -mabi=32 -EL \
-            -static -Wl,--gc-sections \
+            -static -no-pie -Wl,--gc-sections \
             -Wall -Wextra
           mipsel-linux-gnu-strip --strip-unneeded dist/tcp6to4-relay-mipsel
 
